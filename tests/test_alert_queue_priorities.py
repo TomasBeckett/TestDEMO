@@ -80,6 +80,23 @@ class TestAlertQueuePriorities:
             for query, params in self.queries
         )
 
+    def test_pipeline_filter_uses_detection_type_without_status_or_assignee(self):
+        for detection_type in ("FRAUD", "AML"):
+            self.queries.clear()
+            with patch("backend.routes.dashboard_routes.MYSQL_AVAILABLE", True), patch(
+                "backend.routes.dashboard_routes.get_db_cursor", side_effect=self._db_cursor
+            ):
+                response = self.client.get(
+                    f"/api/alerts/critical-accounts?priority=ALL&type={detection_type}"
+                )
+
+            assert response.status_code == 200
+            count_query = next(
+                query for query, _ in self.queries
+                if "SELECT COUNT(*) AS total_accounts" in query
+            )
+            assert f"UPPER(al.detection_type) = '{detection_type}'" in count_query
+
     def test_priority_filter_is_applied_and_legacy_default_remains_critical(self):
         with patch("backend.routes.dashboard_routes.MYSQL_AVAILABLE", True), patch(
             "backend.routes.dashboard_routes.get_db_cursor", side_effect=self._db_cursor

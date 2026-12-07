@@ -1830,12 +1830,12 @@ def _build_critical_accounts_payload(args, max_limit=500):
                 if needs_latest_grouping:
                     having_clauses.append("MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' OR al.detection_type = 'FRAUD' THEN 1 ELSE 0 END) = 1")
                 else:
-                    having_clauses.append("MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' THEN 1 ELSE 0 END) = 1")
+                    having_clauses.append("MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' OR UPPER(al.detection_type) = 'FRAUD' THEN 1 ELSE 0 END) = 1")
             elif type_filter == "AML":
                 if needs_latest_grouping:
                     having_clauses.append("MAX(CASE WHEN UPPER(al.alert_type) = 'AML' OR (al.detection_type = 'AML' OR (al.detection_type IS NULL AND UPPER(al.alert_type) != 'FRAUD')) THEN 1 ELSE 0 END) = 1")
                 else:
-                    having_clauses.append("MAX(CASE WHEN UPPER(al.alert_type) != 'FRAUD' THEN 1 ELSE 0 END) = 1")
+                    having_clauses.append("MAX(CASE WHEN UPPER(al.alert_type) = 'AML' OR UPPER(al.detection_type) = 'AML' OR (al.detection_type IS NULL AND UPPER(al.alert_type) != 'FRAUD') THEN 1 ELSE 0 END) = 1")
 
             if has_status_filter:
                 having_clauses.append("UPPER(status) = %s")
@@ -1944,9 +1944,9 @@ def _build_critical_accounts_payload(args, max_limit=500):
                     SELECT 
                         al.account_id,
                         CASE 
-                            WHEN MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' THEN 1 ELSE 0 END) = 1 
-                             AND MAX(CASE WHEN UPPER(al.alert_type) != 'FRAUD' THEN 1 ELSE 0 END) = 1 THEN 'FRAUD & AML'
-                            WHEN MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' THEN 1 ELSE 0 END) = 1 THEN 'FRAUD'
+                            WHEN MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' OR UPPER(al.detection_type) = 'FRAUD' THEN 1 ELSE 0 END) = 1
+                             AND MAX(CASE WHEN UPPER(al.alert_type) = 'AML' OR UPPER(al.detection_type) = 'AML' OR (al.detection_type IS NULL AND UPPER(al.alert_type) != 'FRAUD') THEN 1 ELSE 0 END) = 1 THEN 'FRAUD & AML'
+                            WHEN MAX(CASE WHEN UPPER(al.alert_type) = 'FRAUD' OR UPPER(al.detection_type) = 'FRAUD' THEN 1 ELSE 0 END) = 1 THEN 'FRAUD'
                             ELSE 'AML'
                         END AS alert_type,
                         CASE MAX(CASE UPPER(al.priority)
