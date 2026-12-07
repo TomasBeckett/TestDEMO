@@ -134,7 +134,7 @@ assert audit_res.status_code == 200
 print("\n=== 9. Frontend HTML Integrity ===")
 assert PAGES_DIR.exists(), f"Frontend pages directory not found at {PAGES_DIR}"
 
-page_routes = ["/", "/dashboard", "/alerts", "/alerts/detail", "/cases", "/rules", "/operations", "/reporting", "/governance"]
+page_routes = ["/", "/dashboard", "/alerts", "/alerts/detail", "/cases", "/operations", "/reporting", "/governance"]
 rendered_pages = {}
 for route in page_routes:
     page_res = client.get(route)

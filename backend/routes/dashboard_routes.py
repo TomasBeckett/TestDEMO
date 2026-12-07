@@ -55,10 +55,6 @@ def alert_detail_view():
 def cases_view():
     return render_template("case-management.html", active_page="cases")
 
-@dashboard_bp.get("/rules")
-def rules_view():
-    return render_template("rule-management.html", active_page="rules")
-
 @dashboard_bp.get("/operations")
 @dashboard_bp.get("/data-operations")
 def operations_view():
