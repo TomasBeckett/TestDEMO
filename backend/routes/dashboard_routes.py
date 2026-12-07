@@ -10,7 +10,7 @@ from io import StringIO
 from datetime import datetime, timezone
 from decimal import Decimal
 import uuid
-from flask import Blueprint, jsonify, request, send_from_directory, render_template, Response
+from flask import Blueprint, current_app, jsonify, request, send_from_directory, render_template, Response
 import numpy as np
 import pandas as pd
 
@@ -2591,5 +2591,6 @@ def api_account_detail(account_id):
                 "alerts": alerts_list,
             }))
     except Exception as exc:
+        current_app.logger.exception("Failed to load account detail")
         return jsonify({"ok": False, "error": f"Gagal memuat detail akun: {exc}"}), 500
 
