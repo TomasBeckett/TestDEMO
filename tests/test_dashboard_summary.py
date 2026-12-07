@@ -146,3 +146,43 @@ class TestDashboardSummary:
             "count": 0,
             "prediction_count": 0,
         }]
+
+    def test_account_detail_fallback_does_not_query_customer_id_from_transactions(self):
+        queries = []
+
+        @contextmanager
+        def cursor(commit=False):
+            class FakeCursor:
+                current_query = ""
+
+                def execute(self, query, params=None):
+                    self.current_query = query
+                    queries.append(query)
+
+                def fetchone(self):
+                    if "COUNT(*) AS total_tx" in self.current_query:
+                        return {
+                            "total_tx": 0,
+                            "total_amount": 0,
+                            "total_in_amount": 0,
+                            "total_out_amount": 0,
+                            "in_count": 0,
+                            "out_count": 0,
+                        }
+                    return None
+
+                def fetchall(self):
+                    return []
+
+            yield FakeCursor()
+
+        with patch("backend.routes.dashboard_routes.MYSQL_AVAILABLE", True), patch(
+            "backend.routes.dashboard_routes.get_db_cursor",
+            side_effect=cursor,
+        ):
+            response = self.client.get("/api/accounts/ACC-WLT-007/detail")
+
+        payload = response.get_json()
+        assert response.status_code == 200
+        assert payload["account"]["customer_id"] == "CUST-007"
+        assert not any("customer_id FROM transactions" in query for query in queries)

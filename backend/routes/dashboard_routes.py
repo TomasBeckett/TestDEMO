@@ -2306,9 +2306,7 @@ def api_account_detail(account_id):
             acct = cur.fetchone()
 
             if not acct:
-                cur.execute("SELECT customer_id FROM transactions WHERE account_id = %s LIMIT 1", (account_id,))
-                t_row = cur.fetchone()
-                cust_id = t_row["customer_id"] if t_row and "customer_id" in t_row else f"CUST-{account_id[-4:]}"
+                cust_id = f"CUST-{account_id.rsplit('-', 1)[-1]}"
                 acct = {
                     "account_id": account_id,
                     "customer_id": cust_id,
