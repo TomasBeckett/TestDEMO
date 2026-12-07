@@ -896,13 +896,43 @@ def execute_fraud_pipeline(
             tx["risk_level"] = final_risk_levels
 
             # 6. Database Insertion
+            def _counterparty_id_or_none(value: Any) -> Optional[str]:
+                if value is None or pd.isna(value):
+                    return None
+                counterparty_id = str(value).strip()
+                if counterparty_id.lower() in {"", "nan", "none", "null"}:
+                    return None
+                return counterparty_id
+
+            counterparties_by_id = {}
+            for row in tx_records:
+                counterparty_id = _counterparty_id_or_none(row.get("counterparty_id"))
+                if counterparty_id is None:
+                    continue
+                country = row.get("counterparty_country")
+                if country is None or pd.isna(country) or str(country).strip().lower() in {"", "nan", "none", "null"}:
+                    country = "ID"
+                else:
+                    country = str(country).strip()
+                counterparties_by_id.setdefault(
+                    counterparty_id,
+                    (counterparty_id, country, f"Counterparty {counterparty_id}", "LOW"),
+                )
+
+            if counterparties_by_id:
+                cur.executemany("""
+                    INSERT INTO counterparties (counterparty_id, counterparty_country, counterparty_name, risk_level)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE counterparty_id=VALUES(counterparty_id)
+                """, list(counterparties_by_id.values()))
+
             # Insert Transactions
             tx_insert_rows = []
             for r in tx_records:
                 tx_insert_rows.append((
                     str(r.get("transaction_id")),
                     str(r.get("account_id")),
-                    _db_value_or_none(r.get("counterparty_id")),
+                    _counterparty_id_or_none(r.get("counterparty_id")),
                     _db_value_or_none(r.get("merchant_id")),
                     _db_value_or_none(r.get("device_id")),
                     str(r.get("direction") or "OUT"),
