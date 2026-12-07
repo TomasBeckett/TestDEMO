@@ -1,0 +1,78 @@
+{
+  "model_name": "FraudIsolationForest",
+  "algorithm": "IsolationForest (Unsupervised Anomaly Detection)",
+  "dataset_source": "database/dataset/fraud/FCIP_Fraud_Synthetic_Training.csv",
+  "dataset_is_synthetic": true,
+  "train_suspicious_labels": 3803,
+  "test_suspicious_labels": 1197,
+  "feature_count": 46,
+  "train_rows": 80000,
+  "test_rows": 20000,
+  "test_period_start": "2026-11-05 11:54:07",
+  "test_period_end": "2026-12-06 23:56:52",
+  "contamination_parameter": 0.05,
+  "roc_auc_benchmark": 0.5804,
+  "pr_auc_benchmark": 0.0852,
+  "precision_suspicious": 0.1092,
+  "recall_suspicious": 0.1328,
+  "f1_suspicious": 0.1199,
+  "precision_normal": 0.944,
+  "recall_normal": 0.931,
+  "f1_normal": 0.9375,
+  "false_positive_rate_normal": 0.069,
+  "confusion_matrix": [
+    [
+      17506,
+      1297
+    ],
+    [
+      1038,
+      159
+    ]
+  ],
+  "pattern_detection_rates": {
+    "CROSS_BORDER_TRANSFER": {
+      "total": 144,
+      "detected_anomalies": 75,
+      "detection_rate": 0.5208,
+      "avg_risk_percent": 50.66
+    },
+    "LARGE_VALUE_TRANSFER": {
+      "total": 256,
+      "detected_anomalies": 17,
+      "detection_rate": 0.0664,
+      "avg_risk_percent": 40.1
+    },
+    "NEW_DEVICE_TRANSFER": {
+      "total": 371,
+      "detected_anomalies": 23,
+      "detection_rate": 0.062,
+      "avg_risk_percent": 39.46
+    },
+    "NORMAL_ACTIVITY": {
+      "total": 18803,
+      "detected_anomalies": 1297,
+      "detection_rate": 0.069,
+      "avg_risk_percent": 39.58
+    },
+    "OFF_HOURS_TRANSFER": {
+      "total": 96,
+      "detected_anomalies": 7,
+      "detection_rate": 0.0729,
+      "avg_risk_percent": 40.58
+    },
+    "RAPID_MOVEMENT": {
+      "total": 165,
+      "detected_anomalies": 9,
+      "detection_rate": 0.0545,
+      "avg_risk_percent": 39.5
+    },
+    "RISKY_DEVICE": {
+      "total": 165,
+      "detected_anomalies": 28,
+      "detection_rate": 0.1697,
+      "avg_risk_percent": 44.0
+    }
+  },
+  "score_mapping": "Logistic sigmoid on decision_function (slope=12.0); not probability calibration"
+}
