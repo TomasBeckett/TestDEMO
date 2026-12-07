@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 import unittest
 import warnings
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from backend.fraud.processor import (
     FRAUD_FEATURES,
     MODEL_PATH,
+    _db_datetime_or_none,
     _fill_reference_features,
     execute_fraud_pipeline,
     validate_single_frame,
@@ -78,6 +80,12 @@ class _FakeConnection:
 
 
 class FraudProcessorFeatureTests(unittest.TestCase):
+    def test_database_datetime_parser_accepts_slash_dates_and_rejects_invalid_values(self):
+        self.assertEqual(_db_datetime_or_none("3/31/2025"), datetime(2025, 3, 31))
+        self.assertIsNone(_db_datetime_or_none(""))
+        with self.assertRaisesRegex(ValueError, "Invalid datetime value"):
+            _db_datetime_or_none("not-a-date")
+
     def test_reference_values_are_mapped_and_ages_are_transaction_relative(self):
         tx = pd.DataFrame([{
             "_tx_time": pd.Timestamp("2026-11-30 12:00:00"),
