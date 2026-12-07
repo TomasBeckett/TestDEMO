@@ -396,6 +396,26 @@ def _db_value_or_none(value: Any) -> Any:
         return value
 
 
+def _db_datetime_or_none(value: Any) -> Optional[datetime]:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+
+    parsed = pd.to_datetime(value, errors="coerce", utc=True)
+    if pd.isna(parsed):
+        raise ValueError(f"Invalid datetime value: {value!r}")
+    return parsed.tz_convert(None).to_pydatetime()
+
+
 def validate_relational_integrity(frames: Dict[str, pd.DataFrame], aml_batch_id: Optional[str] = None) -> Dict[str, Any]:
     """Check referential integrity across uploaded datasets (Customer, Account, Device, Merchant, Transaction)."""
     errors = []
@@ -625,7 +645,7 @@ def execute_fraud_pipeline(
                 cust_rows = [(str(r.get("customer_id")), str(r.get("full_name") or ""), str(r.get("occupation") or ""),
                               str(r.get("income_band") or ""), str(r.get("nationality") or "ID"), str(r.get("kyc_status") or "VERIFIED"),
                               _safe_cust_score(r.get("kyc_completeness_score")), str(r.get("customer_status") or "ACTIVE"),
-                              _db_value_or_none(r.get("onboarding_date")))
+                              _db_datetime_or_none(r.get("onboarding_date")))
                              for r in c_df.to_dict(orient="records")]
                 cur.executemany("""
                     INSERT INTO customers (customer_id, full_name, occupation, income_band, nationality, kyc_status, kyc_completeness_score, customer_status, onboarding_date)
@@ -639,7 +659,7 @@ def execute_fraud_pipeline(
                     if col not in a_df.columns: a_df[col] = None
                 acc_rows = [(str(r.get("account_id")), str(r.get("customer_id") or ""), str(r.get("owner_type") or "individu"),
                               str(r.get("account_type") or "wallet"), str(r.get("currency") or "IDR"), str(r.get("status") or "active"),
-                              _db_value_or_none(r.get("opened_date")))
+                              _db_datetime_or_none(r.get("opened_date")))
                              for r in a_df.to_dict(orient="records")]
                 cur.executemany("""
                     INSERT INTO accounts (account_id, customer_id, owner_type, account_type, currency, status, opened_date)
@@ -652,7 +672,7 @@ def execute_fraud_pipeline(
                 for col in ["device_id", "device_type", "os_family", "app_version", "first_seen", "is_emulator_flag", "is_rooted_flag", "specificity_flag"]:
                     if col not in d_df.columns: d_df[col] = None
                 dev_rows = [(str(r.get("device_id")), str(r.get("device_type") or "MOBILE_PHONE"), str(r.get("os_family") or "ANDROID"),
-                             str(r.get("app_version") or "4.2.0"), _db_value_or_none(r.get("first_seen")),
+                             str(r.get("app_version") or "4.2.0"), _db_datetime_or_none(r.get("first_seen")),
                              1 if str(r.get("is_emulator_flag")).lower() in ("true","1") else 0,
                              1 if str(r.get("is_rooted_flag")).lower() in ("true","1") else 0, str(r.get("specificity_flag") or "HIGH_SPECIFICITY"))
                             for r in d_df.to_dict(orient="records")]
@@ -691,7 +711,7 @@ def execute_fraud_pipeline(
                              str(r.get("mcc_description") or "Retail"), str(r.get("status") or "ACTIVE"), _safe_outlet(r.get("outlet_count")),
                              _db_value_or_none(r.get("declared_expected_volume_band")),
                              _db_value_or_none(r.get("declared_expected_ticket_band")),
-                             _db_value_or_none(r.get("onboarded_date")),
+                             _db_datetime_or_none(r.get("onboarded_date")),
                              _db_value_or_none(r.get("operating_hours_declared")),
                              _db_value_or_none(r.get("mcc_flag")))
                             for r in m_df.to_dict(orient="records")]
