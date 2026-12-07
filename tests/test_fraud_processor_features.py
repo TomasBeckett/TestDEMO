@@ -33,6 +33,7 @@ class _FakeCursor:
     def __init__(self):
         self.query = ""
         self.transaction_rows = []
+        self.counterparty_rows = []
 
     def __enter__(self):
         return self
@@ -48,6 +49,8 @@ class _FakeCursor:
     def executemany(self, query, rows):
         if "INSERT INTO transactions" in query:
             self.transaction_rows = list(rows)
+        elif "INSERT INTO counterparties" in query:
+            self.counterparty_rows = list(rows)
 
     def fetchall(self):
         if "from accounts" in self.query:
@@ -254,9 +257,10 @@ class FraudProcessorFeatureTests(unittest.TestCase):
         frame = pd.DataFrame({
             "TRANSACTION_ID": ["TX-1"],
             "ACCOUNT_ID": ["ACC-1"],
+            "COUNTERPARTY_ID": ["CP-1"],
+            "COUNTERPARTY_COUNTRY": ["SG"],
             "MERCHANT_ID": ["MER-1"],
             "DEVICE_ID": ["DEV-1"],
-            "COUNTERPARTY_ID": ["CP-1"],
             "CREATED_AT": ["2026-11-30T12:00:00Z"],
             "AMOUNT": [125000],
         })
@@ -270,6 +274,7 @@ class FraudProcessorFeatureTests(unittest.TestCase):
         self.assertTrue(result["ok"], result.get("error"))
         self.assertEqual(result["total_transactions"], 1)
         self.assertEqual(connection._cursor.transaction_rows[0][2:5], ("CP-1", "MER-1", "DEV-1"))
+        self.assertEqual(connection._cursor.counterparty_rows, [("CP-1", "SG", "Counterparty CP-1", "LOW")])
 
     def test_saved_model_scores_one_canonical_feature_row(self):
         with warnings.catch_warnings():
