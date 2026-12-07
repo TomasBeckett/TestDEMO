@@ -138,11 +138,12 @@ python -m backend.fraud.train
 Training Fraud memakai `FCIP_Transaction_350000_FK_FIXED.csv` jika tersedia; jika tidak, loader memakai `FCIP_Fraud_Synthetic_Training.csv` dan file referensi yang sudah ada. Model Fraud yang tersimpan sekarang dilatih dari benchmark sintetis; metriknya bukan bukti performa atas fraud nyata. Jangan melatih ulang model AML dengan benchmark fraud ini sebagai pengganti data AML yang representatif. Rincian dataset ada di [dokumentasi database](database/README.md).
 
 ### 5. Upload Dataset & Alur Kerja Operasional
-1. **Data Operations → Unified Data Upload** (diakses oleh `admin`, `supervisor`, `auditor` — aksi upload diizinkan untuk `admin`, `analyst`, `supervisor`, `data_engineer`):
+1. **Data Operations → Unified Data Upload** (diakses oleh `admin`, `supervisor`, dan `auditor`; Auditor hanya dapat membaca riwayat. Upload, validasi file, pemrosesan, dan penutupan batch hanya diizinkan untuk `admin` dan `supervisor`):
    - Unggah file transaksi CSV/Excel (`transaction_id`, `account_id`, kolom nominal, dan kolom waktu transaksi). Maksimal 5 file per batch (batas payload 50 MB).
    - File `Customer`, `Account`, `Device`, dan `Merchant` dapat disertakan untuk memperkaya 46 fitur relasional Fraud & AML.
 2. **Alert Queue & Case Management**:
    - Klik **Account ID** di **Alert Queue** untuk melihat detail investigasi akun dan membuat kasus (`+ Create Case`).
+   - `admin`, `supervisor`, `investigator`, dan `analyst` dapat memperbarui status alert; hanya `admin` dan `supervisor` yang dapat mengubah penugasan alert. Analyst tidak dapat membuat atau mengubah kasus, sedangkan Auditor hanya dapat membaca.
    - Pada **Case Management**, apabila seorang **Investigator** mengubah status kasus menjadi **ESCALATED**, kasus tersebut terkunci dari pengubahan Investigator dan **hanya Admin atau Supervisor** yang dapat mengubah status maupun menugaskan ulang ke Investigator lain dari database atau memilih `Unassigned` agar dapat diambil oleh penyelidik yang tersedia.
 3. **Reporting & Governance**:
    - **Reporting**: Analisis cakupan Comprehensive, Fraud, AML, atau Cases beserta ekspor CSV.
@@ -175,5 +176,5 @@ Password default hanya untuk demo lokal. Login production menolak password `Pass
 | **Administrator** (`admin`) | `admin@fcip.id` | Akses penuh seluruh modul, persetujuan registrasi, manajemen role/user, reassignment kasus `ESCALATED` |
 | **Supervisor** (`supervisor`) | `supervisor@fcip.id` | Dashboard, Alert Queue, Case Management (termasuk kasus `ESCALATED` & penugasan ulang), Data Operations, Reporting (tanpa akses Governance) |
 | **Investigator** (`investigator`) | `investigator@fcip.id` | Dashboard, Alert Queue, Case Management (kasus non-`ESCALATED`), Reporting, pemeriksaan screening & graph (Read-Only) |
-| **Analyst** (`analyst`) | `analyst@fcip.id` | Dashboard, Alert Queue, pemeriksaan screening & graph (Read-Only) |
+| **Analyst** (`analyst`) | `analyst@fcip.id` | Dashboard, pembaruan status Alert Queue (tanpa penugasan), pemeriksaan screening & graph (Read-Only); tanpa Case Management, Reporting, atau Data Operations |
 | **Compliance Auditor** (`auditor`) | `auditor@fcip.id` | Pemeriksaan lintas modul secara Read-Only, screening/graph, & pembacaan Compliance Audit Log |

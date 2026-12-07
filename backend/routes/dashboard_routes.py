@@ -36,6 +36,12 @@ from backend.utils.db import check_connection, get_db_cursor
 
 dashboard_bp = Blueprint("dashboard_bp", __name__)
 
+DASHBOARD_ROLES = ("admin", "supervisor", "investigator", "analyst", "auditor")
+CASE_READ_ROLES = ("admin", "supervisor", "investigator", "auditor")
+REPORT_ROLES = ("admin", "supervisor", "investigator", "auditor")
+ALERT_ACTION_ROLES = ("admin", "supervisor", "investigator", "analyst")
+DATA_OPERATIONS_READ_ROLES = ("admin", "supervisor", "auditor")
+
 
 @dashboard_bp.get("/")
 @dashboard_bp.get("/dashboard")
@@ -87,6 +93,7 @@ def serve_root_assets(filename):
 
 
 @dashboard_bp.get("/api/health")
+@require_roles(*DATA_OPERATIONS_READ_ROLES)
 def health():
     """System health check: verifies database, ML model, and dataset connectivity."""
     model, load_err, aml_model, aml_err = get_models()
@@ -126,6 +133,7 @@ def health():
 
 @dashboard_bp.get("/api/summary")
 @dashboard_bp.get("/api/dashboard/summary")
+@require_roles(*DASHBOARD_ROLES)
 def summary():
     """Aggregates batch-scoped dashboard metrics and actual prediction trends."""
     threshold = request.args.get("threshold", default="0.5")
@@ -583,11 +591,9 @@ def _where_sql(conditions):
 
 
 @dashboard_bp.get("/api/reporting/stats")
+@require_roles(*REPORT_ROLES)
 def reporting_stats():
     """Returns live report metrics for the selected type, risk, and time scope."""
-    current_usr = get_current_user()
-    if current_usr and str(current_usr.get("role") or "").strip().lower() == "analyst":
-        return jsonify({"ok": False, "error": "Akses ditolak: role 'analyst' tidak diizinkan mengakses Reporting."}), 403
     if not MYSQL_AVAILABLE:
         return jsonify({"ok": False, "error": "Database MySQL tidak tersedia."}), 503
 
@@ -798,11 +804,9 @@ def reporting_stats():
 
 
 @dashboard_bp.get("/api/reporting/export")
+@require_roles(*REPORT_ROLES)
 def export_reporting_csv():
     """Exports alert or case records using the selected report scope."""
-    current_usr = get_current_user()
-    if current_usr and str(current_usr.get("role") or "").strip().lower() == "analyst":
-        return jsonify({"ok": False, "error": "Akses ditolak: role 'analyst' tidak diizinkan mengakses Reporting."}), 403
     try:
         scope = _parse_reporting_scope()
     except ValueError as exc:
@@ -868,6 +872,7 @@ def export_reporting_csv():
 
 
 @dashboard_bp.get("/api/alerts")
+@require_roles(*DASHBOARD_ROLES)
 def alerts():
     """Returns alerts stream with options for latest batch or uploaded batches."""
     try:
@@ -1034,7 +1039,7 @@ def alerts():
 
 @dashboard_bp.post("/api/cases")
 @dashboard_bp.post("/api/cases/create")
-@require_roles("admin", "analyst", "investigator", "supervisor")
+@require_roles("admin", "investigator", "supervisor")
 def create_case_from_alert():
     """Creates one investigation case from the highest-risk matching account alert."""
     payload = request.get_json(silent=True)
@@ -1141,11 +1146,9 @@ def create_case_from_alert():
 
 
 @dashboard_bp.get("/api/cases")
+@require_roles(*CASE_READ_ROLES)
 def api_cases():
     """Retrieves list of active case investigations."""
-    current_usr = get_current_user()
-    if current_usr and str(current_usr.get("role") or "").strip().lower() == "analyst":
-        return jsonify({"ok": False, "error": "Akses ditolak: role 'analyst' tidak diizinkan mengakses Case Management."}), 403
     if MYSQL_AVAILABLE:
         try:
             with get_db_cursor(commit=False) as cur:
@@ -1203,11 +1206,9 @@ def api_cases():
 
 
 @dashboard_bp.get("/api/cases/<case_id>")
+@require_roles(*CASE_READ_ROLES)
 def api_case_detail(case_id):
     """Returns full investigation case metadata, linked alerts, and recent account transactions."""
-    current_usr = get_current_user()
-    if current_usr and str(current_usr.get("role") or "").strip().lower() == "analyst":
-        return jsonify({"ok": False, "error": "Akses ditolak: role 'analyst' tidak diizinkan mengakses Case Management."}), 403
     if not MYSQL_AVAILABLE:
         return jsonify({"ok": False, "error": "Database tidak tersedia"}), 503
     try:
@@ -1685,7 +1686,7 @@ def release_case(case_id):
 
 
 @dashboard_bp.post("/api/alerts/<alert_id>/status")
-@require_roles("admin", "analyst", "investigator", "supervisor")
+@require_roles(*ALERT_ACTION_ROLES)
 def update_alert_status(alert_id):
     """Updates an alert status and optionally assigns it to an investigator."""
     payload = request.get_json(silent=True)
@@ -1697,6 +1698,9 @@ def update_alert_status(alert_id):
         return jsonify({"ok": False, "error": "Status alert tidak valid."}), 400
     assignee = payload.get("assignee")
     assignee = str(assignee).strip()[:128] if assignee is not None else None
+    actor = get_current_user() or {}
+    if assignee is not None and str(actor.get("role") or "").strip().lower() not in {"admin", "supervisor"}:
+        return jsonify({"ok": False, "error": "Hanya Admin dan Supervisor yang dapat mengubah penugasan alert."}), 403
     if not MYSQL_AVAILABLE:
         return jsonify({"ok": False, "error": "Database MySQL tidak tersedia."}), 503
 
@@ -1713,7 +1717,6 @@ def update_alert_status(alert_id):
                     (status, assignee or "Unassigned", alert_id),
                 )
 
-        actor = get_current_user() or {}
         record_audit_log(
             actor=str(actor.get("name") or actor.get("sub") or "unknown"),
             event_type=f"ALERT_{status.replace(' ', '_')}",
@@ -1726,6 +1729,7 @@ def update_alert_status(alert_id):
 
 
 @dashboard_bp.get("/api/model-metrics")
+@require_roles(*DASHBOARD_ROLES)
 def model_metrics():
     """Returns training evaluation metrics (F1, Precision, Recall, AUC)."""
     data = metrics_data()
@@ -1735,6 +1739,7 @@ def model_metrics():
 
 
 @dashboard_bp.get("/api/fraud-metrics")
+@require_roles(*DASHBOARD_ROLES)
 def fraud_metrics():
     """Returns Fraud Isolation Forest training evaluation metrics."""
     data = fraud_metrics_data()
@@ -2079,6 +2084,7 @@ def _build_critical_accounts_payload(args, max_limit=500):
 
 @dashboard_bp.get("/api/alerts/critical-accounts")
 @dashboard_bp.get("/api/alerts/accounts")
+@require_roles(*DASHBOARD_ROLES)
 def critical_accounts():
     """Aggregates accounts with alerts, optionally filtered by priority."""
     if not MYSQL_AVAILABLE:
@@ -2091,6 +2097,7 @@ def critical_accounts():
 
 
 @dashboard_bp.get("/api/alerts/critical-accounts/export")
+@require_roles(*DASHBOARD_ROLES)
 def export_critical_accounts():
     """Exports Incoming Alert Records matching active filters as CSV."""
     if not MYSQL_AVAILABLE:
@@ -2278,6 +2285,7 @@ def _build_adaptive_pattern_periods(cur, account_id: str, alerts_list: list, req
 
 
 @dashboard_bp.get("/api/accounts/<account_id>/detail")
+@require_roles(*DASHBOARD_ROLES)
 def api_account_detail(account_id):
     """Returns detailed profile, alerts, patterns, and transactions for an account."""
     if not MYSQL_AVAILABLE:
