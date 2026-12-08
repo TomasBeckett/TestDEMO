@@ -21,6 +21,7 @@ from sklearn.metrics import average_precision_score, classification_report, conf
 
 from backend.config.paths import FRAUD_MODELS_DIR, PROJECT_ROOT as CONFIG_ROOT
 from backend.fraud.isolation_forest import FRAUD_FEATURES, FraudIsolationForest
+from backend.services.model_thresholds import select_f1_threshold
 from backend.services.training_data import (
     SYNTHETIC_TRAINING_FILE,
     get_training_transaction_path,
@@ -45,11 +46,29 @@ def train_fraud_model(max_rows: int | None = 100000):
     print(f"Rentang waktu: {df['_tx_time'].min()} s/d {df['_tx_time'].max()}")
 
     df = df.sort_values(["_tx_time", "transaction_id"], kind="mergesort").reset_index(drop=True)
-    split_idx = int(len(df) * 0.8)
-    train_df = df.iloc[:split_idx].copy()
-    test_df = df.iloc[split_idx:].copy()
+    train_end = int(len(df) * 0.70)
+    validation_end = int(len(df) * 0.85)
+    train_df = df.iloc[:train_end].copy()
+    validation_df = df.iloc[train_end:validation_end].copy()
+    test_df = df.iloc[validation_end:].copy()
+    if min(len(train_df), len(validation_df), len(test_df)) == 0:
+        raise ValueError("Data terlalu sedikit untuk split train/validation/test kronologis.")
+
+    for split_name, split_df in [
+        ("validation", validation_df),
+        ("test", test_df),
+    ]:
+        split_labels = set(split_df["scenario_label"].astype(str).str.upper())
+        if split_labels != {"NORMAL", "SUSPICIOUS"}:
+            raise ValueError(f"Split {split_name} harus memiliki label NORMAL dan SUSPICIOUS.")
+    train_labels = train_df["scenario_label"].astype(str).str.upper()
+    normal_train_df = train_df.loc[train_labels == "NORMAL"]
+    if normal_train_df.empty:
+        raise ValueError("Tidak ada transaksi NORMAL untuk melatih Isolation Forest.")
 
     print(f"Train rows (early period): {len(train_df):,}")
+    print(f"Normal-only rows used to fit Isolation Forest: {len(normal_train_df):,}")
+    print(f"Validation rows: {len(validation_df):,}")
     print(f"Test rows (latest period): {len(test_df):,}")
 
     print("\nMelatih FraudIsolationForest pada fitur relasional...")
@@ -62,13 +81,28 @@ def train_fraud_model(max_rows: int | None = 100000):
         calibration_slope=12.0,
     )
     t_fit = time.time()
-    model.fit(train_df[FRAUD_FEATURES])
+    model.fit(normal_train_df[FRAUD_FEATURES])
     print(f"Pelatihan selesai dalam {time.time() - t_fit:.2f} detik.")
 
     print("\nEvaluasi performa deteksi anomali pada periode uji (held-out test)...")
-    test_scores = model.predict_risk_scores(test_df[FRAUD_FEATURES])
-    test_preds = (test_scores >= 0.50).astype(int)
+    validation_target = (validation_df["scenario_label"].astype(str).str.upper() == "SUSPICIOUS").astype(int)
+    validation_scores = model.predict_risk_scores(validation_df[FRAUD_FEATURES])
+    threshold = select_f1_threshold(validation_target, validation_scores)
+    validation_preds = (validation_scores >= threshold).astype(int)
+    validation_f1 = float(
+        classification_report(
+            validation_target,
+            validation_preds,
+            labels=[0, 1],
+            target_names=["NORMAL", "SUSPICIOUS"],
+            output_dict=True,
+            zero_division=0,
+        )["SUSPICIOUS"]["f1-score"]
+    )
+    model.decision_threshold_ = threshold
 
+    test_scores = model.predict_risk_scores(test_df[FRAUD_FEATURES])
+    test_preds = (test_scores >= threshold).astype(int)
     test_target = (test_df["scenario_label"].astype(str).str.upper() == "SUSPICIOUS").astype(int)
     auc = float(roc_auc_score(test_target, test_scores))
     pr_auc = float(average_precision_score(test_target, test_scores))
@@ -78,6 +112,7 @@ def train_fraud_model(max_rows: int | None = 100000):
     report = classification_report(
         test_target, test_preds, target_names=["NORMAL", "SUSPICIOUS"], output_dict=True, zero_division=0
     )
+    majority_class_baseline_accuracy = float((test_target == 0).mean())
 
     pattern_breakdown = {}
     if "synthetic_pattern" in test_df.columns:
@@ -100,18 +135,25 @@ def train_fraud_model(max_rows: int | None = 100000):
         "algorithm": "IsolationForest (Unsupervised Anomaly Detection)",
         "dataset_source": dataset_source,
         "dataset_is_synthetic": dataset_is_synthetic,
-        "train_suspicious_labels": int(
-            (train_df["scenario_label"].astype(str).str.upper() == "SUSPICIOUS").sum()
-        ),
+        "train_window_rows": len(train_df),
+        "train_rows": len(normal_train_df),
+        "train_normal_labels": len(normal_train_df),
+        "train_suspicious_labels": 0,
+        "validation_rows": len(validation_df),
+        "validation_suspicious_labels": int(validation_target.sum()),
+        "validation_f1_suspicious": round(validation_f1, 4),
+        "threshold_policy": "F1 maximization on validation split",
+        "decision_threshold": round(threshold, 6),
         "test_suspicious_labels": int(test_target.sum()),
         "feature_count": len(FRAUD_FEATURES),
-        "train_rows": len(train_df),
         "test_rows": len(test_df),
         "test_period_start": str(test_df["_tx_time"].min()),
         "test_period_end": str(test_df["_tx_time"].max()),
         "contamination_parameter": 0.05,
         "roc_auc_benchmark": round(auc, 4),
         "pr_auc_benchmark": round(pr_auc, 4),
+        "accuracy": round(float(report["accuracy"]), 4),
+        "majority_class_baseline_accuracy": round(majority_class_baseline_accuracy, 4),
         "precision_suspicious": round(report["SUSPICIOUS"]["precision"], 4),
         "recall_suspicious": round(report["SUSPICIOUS"]["recall"], 4),
         "f1_suspicious": round(report["SUSPICIOUS"]["f1-score"], 4),
@@ -148,13 +190,17 @@ def train_fraud_model(max_rows: int | None = 100000):
 - **Algoritma:** `sklearn.ensemble.IsolationForest` dengan 200 estimator.
 - **Fitur:** {len(FRAUD_FEATURES)} fitur relasional; contamination parameter 0.05.
 - **Sumber data:** `{dataset_source}`.
-- **Data train/test:** {len(train_df):,} / {len(test_df):,} transaksi (pemisahan kronologis).
+- **Data:** {len(normal_train_df):,} transaksi NORMAL untuk train; {len(validation_df):,} validation; {len(test_df):,} test (pemisahan kronologis 70/15/15).
 - **Periode test:** {test_df['_tx_time'].min()} s/d {test_df['_tx_time'].max()}.
-- **Ambang prediksi:** skor risiko >= 0.50.
+- **Ambang prediksi:** {threshold:.4f}, dipilih dengan F1 pada validation (test tidak dipakai memilih ambang).
 
 ## Hasil held-out test
+F1 SUSPICIOUS pada validation: **{validation_f1:.4f}**.
+
 | Metrik | Nilai |
 |---|---:|
+| Akurasi | {report['accuracy']:.4f} |
+| Baseline akurasi (semua NORMAL) | {majority_class_baseline_accuracy:.4f} |
 | ROC-AUC | {auc:.4f} |
 | Average Precision (PR-AUC) | {pr_auc:.4f} |
 | Precision SUSPICIOUS | {report['SUSPICIOUS']['precision']:.4f} |
@@ -170,7 +216,7 @@ Confusion matrix (baris aktual NORMAL/SUSPICIOUS, kolom prediksi NORMAL/SUSPICIO
 | SUSPICIOUS | {cm[1, 0]:,} | {cm[1, 1]:,} |
 
 ## Kesimpulan
-Jangan gunakan skor model ini sebagai keputusan otomatis atau klaim probabilitas. Pertahankan tinjauan analis, bandingkan dengan aturan eksplisit, dan latih/evaluasi ulang menggunakan dataset fraud berlabel yang representatif sebelum menyatakan peningkatan kinerja.
+Model ini tetap lemah untuk mendeteksi label SUSPICIOUS pada benchmark tersebut. Akurasi perlu dibandingkan dengan baseline semua NORMAL karena label NORMAL dominan. Jangan gunakan skor model ini sebagai keputusan otomatis atau klaim probabilitas; pertahankan tinjauan analis dan evaluasi ulang dengan data fraud berlabel yang representatif.
 """
     (CONFIG_ROOT / "FRAUD_ISOLATION_FOREST_REPORT.md").write_text(report_md, encoding="utf-8")
     docs_dir = CONFIG_ROOT / "docs" / "documentation"

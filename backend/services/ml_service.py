@@ -143,12 +143,15 @@ def predict_transaction(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     if not isinstance(payload, dict):
         return {"ok": False, "error": "Body harus objek JSON"}, 400
 
-    raw_tx = payload.get("transaction", payload)
+    raw_tx = payload.get(
+        "transaction",
+        {key: value for key, value in payload.items() if key != "threshold"},
+    )
     if not isinstance(raw_tx, dict):
         return {"ok": False, "error": "Transaction harus objek JSON"}, 400
 
     transaction = dict(raw_tx)
-    threshold_input = payload.get("threshold", 0.5)
+    threshold_input = payload.get("threshold", getattr(model, "decision_threshold_", 0.5))
 
     try:
         threshold = float(threshold_input)
@@ -207,16 +210,21 @@ def predict_fraud_transaction(payload: Dict[str, Any]) -> Tuple[Dict[str, Any], 
     model, load_error = get_fraud_model()
     if model is None:
         return {"ok": False, "error": load_error or "Model Fraud belum tersedia"}, 503
+    if not isinstance(model, FraudIsolationForest):
+        return {"ok": False, "error": "File model Fraud bukan FraudIsolationForest"}, 503
 
     if not isinstance(payload, dict):
         return {"ok": False, "error": "Body harus objek JSON"}, 400
 
-    raw_tx = payload.get("transaction", payload)
+    raw_tx = payload.get(
+        "transaction",
+        {key: value for key, value in payload.items() if key != "threshold"},
+    )
     if not isinstance(raw_tx, dict):
         return {"ok": False, "error": "Transaction harus objek JSON"}, 400
 
     transaction = dict(raw_tx)
-    threshold_input = payload.get("threshold", 0.5)
+    threshold_input = payload.get("threshold", getattr(model, "decision_threshold_", 0.5))
 
     try:
         threshold = float(threshold_input)

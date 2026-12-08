@@ -155,8 +155,10 @@ const API = {
   async getFraudBatches() {
     return this.getJson('/api/fraud/batches');
   },
-  async processFraud(batchId, threshold = 0.5) {
-    return this.postJson('/api/fraud/process', { batch_id: batchId, threshold });
+  async processFraud(batchId, threshold) {
+    const payload = { batch_id: batchId };
+    if (threshold !== undefined && threshold !== null) payload.threshold = threshold;
+    return this.postJson('/api/fraud/process', payload);
   },
   async processDataset(datasetId) {
     return this.postJson('/api/datasets/process', { dataset_id: datasetId });

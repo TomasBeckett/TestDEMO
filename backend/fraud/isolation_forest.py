@@ -47,6 +47,7 @@ class FraudIsolationForest(BaseEstimator, ClassifierMixin):
         self.n_jobs = n_jobs
         self.calibration_slope = calibration_slope
         self.classes_ = np.array([0, 1])
+        self.decision_threshold_ = 0.50
 
         # Underlying estimators
         self.preprocessor_ = None
@@ -115,4 +116,4 @@ class FraudIsolationForest(BaseEstimator, ClassifierMixin):
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         """Returns binary predictions: 0 for NORMAL, 1 for SUSPICIOUS."""
         risk = self.predict_risk_scores(X)
-        return (risk >= 0.50).astype(int)
+        return (risk >= self.decision_threshold_).astype(int)

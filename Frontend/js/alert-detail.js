@@ -90,7 +90,7 @@ function renderAlertDetailView() {
       ['ACCOUNT ID', a.subject],
       ['DATASET BATCH ID', a.upload_batch_id || 'Active Batch'],
       ['MODEL RISK SCORE', `${a.score}% (${a.priority})`],
-      ['DETECTION ENGINE', a.detection_type === 'FRAUD' ? 'Fraud Detection (Random Forest)' : 'AML Detection (Isolation Forest)'],
+      ['DETECTION ENGINE', a.detection_type === 'FRAUD' ? 'Fraud Detection (Isolation Forest)' : 'AML Detection (Random Forest)'],
       ['DIRECTION', a.direction],
       ['CHANNEL', a.channel],
       ['TRANSACTION AMOUNT', rupiah(a.amount)],

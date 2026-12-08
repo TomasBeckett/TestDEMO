@@ -1,91 +1,70 @@
 {
-  "dataset_rows": 22500,
-  "train_rows": 18000,
-  "test_rows": 4500,
-  "feature_count_before_encoding": 17,
-  "numeric_features": [
-    "amount_original",
-    "amount_idr",
-    "fx_rate_reference",
-    "lag_days",
-    "transaction_hour",
-    "transaction_dayofweek",
-    "transaction_month",
-    "business_dayofweek",
-    "business_month"
-  ],
-  "categorical_features": [
-    "source_system_code",
-    "direction",
-    "currency_original",
-    "channel",
-    "transaction_type",
-    "counterparty_country",
-    "status_from_source",
-    "late_arrival_flag"
-  ],
-  "accuracy": 0.9057777777777778,
-  "precision_suspicious": 0.9582265504869297,
-  "recall_suspicious": 0.93475,
-  "f1_suspicious": 0.9463426980511263,
-  "roc_auc": 0.9331304999999999,
-  "confusion_matrix_labels_order": [
-    "NORMAL",
-    "SUSPICIOUS"
-  ],
+  "model_name": "FCIP_AML_RandomForest",
+  "algorithm": "RandomForestClassifier",
+  "parameters": {
+    "n_estimators": 150,
+    "max_depth": 10,
+    "min_samples_split": 10,
+    "min_samples_leaf": 4,
+    "class_weight": "balanced",
+    "random_state": 42
+  },
+  "feature_count": 46,
+  "split_method": "Chronological 70% train / 15% validation / 15% test",
+  "threshold_policy": "F1 maximization on validation split",
+  "decision_threshold": 0.747084,
+  "validation_rows": 15000,
+  "validation_f1_suspicious": 0.9802,
+  "train_rows": 70000,
+  "test_rows": 15000,
+  "train_roc_auc": 0.9999,
+  "train_f1": 0.9797,
+  "test_roc_auc": 0.9998,
+  "test_pr_auc": 0.9971,
+  "test_f1_suspicious": 0.9765,
+  "overfitting_generalization_gap": 0.0001,
+  "precision_normal": 0.9985,
+  "recall_normal": 0.9986,
+  "false_positive_rate_normal": 0.0014,
+  "f1_normal": 0.9985,
+  "precision_suspicious": 0.9771,
+  "recall_suspicious": 0.9759,
+  "f1_suspicious": 0.9765,
   "confusion_matrix": [
     [
-      337,
-      163
+      14107,
+      20
     ],
     [
-      261,
-      3739
+      21,
+      852
     ]
   ],
   "classification_report": {
     "NORMAL": {
-      "precision": 0.5635451505016722,
-      "recall": 0.674,
-      "f1-score": 0.6138433515482696,
-      "support": 500.0
+      "precision": 0.9985135900339751,
+      "recall": 0.9985842712536278,
+      "f1-score": 0.9985489293930278,
+      "support": 14127.0
     },
     "SUSPICIOUS": {
-      "precision": 0.9582265504869297,
-      "recall": 0.93475,
-      "f1-score": 0.9463426980511263,
-      "support": 4000.0
+      "precision": 0.9770642201834863,
+      "recall": 0.9759450171821306,
+      "f1-score": 0.9765042979942693,
+      "support": 873.0
     },
-    "accuracy": 0.9057777777777778,
+    "accuracy": 0.9972666666666666,
     "macro avg": {
-      "precision": 0.760885850494301,
-      "recall": 0.8043750000000001,
-      "f1-score": 0.780093024799698,
-      "support": 4500.0
+      "precision": 0.9877889051087307,
+      "recall": 0.9872646442178792,
+      "f1-score": 0.9875266136936485,
+      "support": 15000.0
     },
     "weighted avg": {
-      "precision": 0.9143730615996788,
-      "recall": 0.9057777777777778,
-      "f1-score": 0.9093983262174755,
-      "support": 4500.0
+      "precision": 0.9972652367086767,
+      "recall": 0.9972666666666666,
+      "f1-score": 0.99726593184562,
+      "support": 15000.0
     }
-  },
-  "random_state": 42,
-  "threshold": 0.5,
-  "excluded_columns": [
-    "transaction_id",
-    "source_transaction_reference",
-    "idempotency_key",
-    "account_id",
-    "entity_id",
-    "counterparty_id",
-    "merchant_id",
-    "device_id",
-    "ip_address",
-    "batch_id",
-    "synthetic_pattern",
-    "scenario_label",
-    "aml_type",
-    "aml_label"
-  ]
+  }
 }

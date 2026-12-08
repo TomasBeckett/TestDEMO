@@ -1,39 +1,36 @@
 # Laporan Evaluasi Model AML (Random Forest)
 
-## Ringkasan
+## 1. Ringkasan Eksekutif
+Model AML (*Anti-Money Laundering*) menggunakan **Supervised Random Forest Classifier**. Evaluasi memakai pemisahan kronologis 70/15/15 pada benchmark berlabel; hasil sintetis bukan bukti performa pada transaksi fraud nyata atau data produksi.
 
-Benchmark model Random Forest dihitung pada 19.067 transaksi held-out dengan pemisahan kronologis 80/20 dan threshold 0.50. Dataset bersifat sintetis; hasil ini tidak membuktikan performa pada transaksi produksi.
-
-## Spesifikasi
-
+## 2. Spesifikasi Model & Hyperparameter
 - **Algoritma:** `sklearn.ensemble.RandomForestClassifier`
-- **Fitur:** 46 fitur relasional
-- **Hyperparameter:** 150 estimator, max depth 10, min samples leaf 4, min samples split 10, class weight `balanced`
-- **Train/test:** 76.265 / 19.067 transaksi
-- **Train/test ROC-AUC:** 0.8976 / 0.8458 (gap 0.0518)
+- **Fitur Input:** 46 Fitur Relasional (20 Fitur Numerik & 26 Fitur Kategorikal)
+- **Estimators:** 150 trees
+- **Max Depth:** 10
+- **Min Samples Leaf:** 4
+- **Min Samples Split:** 10
+- **Class Weight:** `balanced`
+- **Pemisahan Data:** 70% awal (*Train*) / 15% berikutnya (*Validation*) / 15% terakhir (*Test*)
+- **Ambang keputusan:** 0.7471, dipilih dengan F1 pada validation (test tidak dipakai memilih ambang)
 
-## Hasil held-out test
+## 3. Train vs Test Gap
+| Metrik Evaluasi | Data Latih (Train) | Data Uji (Test) | Selisih (Gap) | Status Generalisasi |
+|---|---:|---:|---:|:---:|
+| **ROC-AUC** | **0.9999** | **0.9998** | **0.0001** | Perlu pemantauan |
+| **F1-Score (SUSPICIOUS)** | **0.9797** | **0.9765** | **0.0032** | Perlu pemantauan |
 
-| Kelas | Precision | Recall | F1 | Support |
+## 4. Evaluasi Kinerja per Kelas (Held-out Test)
+| Kelas Transaksi | Precision | Recall | F1-Score | Support (Baris Uji) |
 |---|---:|---:|---:|---:|
-| NORMAL | 0.9617 | 0.8372 | 0.8952 | 17.056 |
-| SUSPICIOUS | 0.3419 | 0.7176 | 0.4632 | 2.011 |
+| **NORMAL** | **0.9985** | **0.9986** | **0.9985** | 14,127 |
+| **SUSPICIOUS** | **0.9771** | **0.9759** | **0.9765** | 873 |
+| **Akurasi Global** | - | - | **0.9973** | 15,000 |
 
-- **ROC-AUC:** 0.8458
-- **PR-AUC:** 0.5292
-- **F1 SUSPICIOUS:** 0.4632
-- **Akurasi:** 0.8246
-- **False-positive rate pada transaksi NORMAL:** 2.777 / 17.056 = **16,28%**
+F1 SUSPICIOUS pada validation adalah **0.9802**. False-positive rate pada baris aktual NORMAL adalah **0.0014** (FP / seluruh NORMAL). Evaluasi pada data produksi berlabel tetap diperlukan untuk mengukur beban investigasi dan kemampuan generalisasi.
 
-Confusion matrix (baris aktual NORMAL/SUSPICIOUS, kolom prediksi NORMAL/SUSPICIOUS):
-
-| Aktual / Prediksi | NORMAL | SUSPICIOUS |
+## 5. Confusion Matrix (Held-out Test)
+| Aktual / Prediksi | Prediksi NORMAL | Prediksi SUSPICIOUS |
 |---|---:|---:|
-| NORMAL | 14.279 | 2.777 |
-| SUSPICIOUS | 568 | 1.443 |
-
-## Interpretasi dan batasan
-
-Precision SUSPICIOUS sebesar 0.3419 berarti sekitar dua dari tiga prediksi SUSPICIOUS pada threshold ini adalah false positive pada benchmark tersebut. Recall 0.7176 menunjukkan 568 dari 2.011 transaksi SUSPICIOUS tidak tertangkap. Oleh karena itu, klaim bahwa false positive telah ditekan secara drastis atau bahwa model siap untuk penggunaan operasional tidak didukung oleh angka ini.
-
-Gap ROC-AUC 0.0518 bukan bukti bebas data leakage atau jaminan generalisasi. Sebelum penggunaan produksi, validasi pada data berlabel yang representatif, tinjau biaya false positive/negative, dan pilih threshold bersama pemilik proses.
+| **Aktual NORMAL** | 14,107 | 20 |
+| **Aktual SUSPICIOUS** | 21 | 852 |

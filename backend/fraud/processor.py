@@ -545,7 +545,7 @@ def execute_fraud_pipeline(
     user_id: Optional[str] = None,
     batch_id: Optional[str] = None,
     dataset_name: str = "Fraud Dataset Batch",
-    threshold: float = 0.50,
+    threshold: Optional[float] = None,
     aml_batch_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Execute end-to-end relational enrichment, feature engineering, ML prediction, and Alert creation.
@@ -858,6 +858,13 @@ def execute_fraud_pipeline(
             configured_rules = cur.fetchall() or []
 
             model = joblib.load(MODEL_PATH)
+            if not isinstance(model, FraudIsolationForest):
+                return {
+                    "ok": False,
+                    "error": f"Model fraud yang dimuat bukan FraudIsolationForest: {MODEL_PATH}",
+                }
+            if threshold is None:
+                threshold = float(getattr(model, "decision_threshold_", 0.50))
             scores_matrix = model.predict_proba(tx[FRAUD_FEATURES])
             classes = list(model.classes_)
             susp_idx = classes.index(1) if 1 in classes else classes.index(np.int64(1))

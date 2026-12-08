@@ -808,11 +808,12 @@ def upload_fraud():
         }), 400
 
     batch_name = (request.form.get("dataset_name") or "Fraud Dataset Batch").strip()[:80]
+    threshold_input = request.form.get("threshold")
     try:
-        threshold = float(request.form.get("threshold", 0.5))
+        threshold = float(threshold_input) if threshold_input not in (None, "") else None
     except (ValueError, TypeError):
-        threshold = 0.5
-    if not 0 <= threshold <= 1:
+        return jsonify({"ok": False, "error": "threshold harus berupa angka antara 0 dan 1."}), 400
+    if threshold is not None and not 0 <= threshold <= 1:
         return jsonify({"ok": False, "error": "threshold harus antara 0 dan 1."}), 400
 
     batch_id = f"FRD-BATCH-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
@@ -900,11 +901,12 @@ def process_fraud_batch():
 
     payload = request.get_json(silent=True) or {}
     batch_id = str(payload.get("batch_id") or "").strip() or None
+    threshold_input = payload.get("threshold")
     try:
-        threshold = float(payload.get("threshold", 0.5))
+        threshold = float(threshold_input) if threshold_input is not None else None
     except (ValueError, TypeError):
-        threshold = 0.5
-    if not 0 <= threshold <= 1:
+        return jsonify({"ok": False, "error": "threshold harus berupa angka antara 0 dan 1."}), 400
+    if threshold is not None and not 0 <= threshold <= 1:
         return jsonify({"ok": False, "error": "threshold harus antara 0 dan 1."}), 400
 
     current_usr = get_current_user()

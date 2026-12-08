@@ -33,6 +33,7 @@ from sklearn.preprocessing import OneHotEncoder
 from backend.aml.random_forest import CATEGORICAL, FEATURES, NUMERIC
 from backend.config.paths import AML_MODELS_DIR, PROJECT_ROOT as CONFIG_ROOT
 from backend.services.training_data import load_and_enrich_data
+from backend.services.model_thresholds import select_f1_threshold
 
 
 def make_pipeline() -> Pipeline:
@@ -77,14 +78,24 @@ def train_aml_model(max_rows: int | None = 100000):
     labelled["target"] = (labelled["scenario_label"].astype(str).str.upper() == "SUSPICIOUS").astype(int)
     labelled = labelled.sort_values(["_tx_time", "transaction_id"], kind="mergesort").reset_index(drop=True)
 
-    split = int(len(labelled) * 0.8)
-    train, test = labelled.iloc[:split], labelled.iloc[split:]
+    train_end = int(len(labelled) * 0.70)
+    validation_end = int(len(labelled) * 0.85)
+    train = labelled.iloc[:train_end]
+    validation = labelled.iloc[train_end:validation_end]
+    test = labelled.iloc[validation_end:]
+    if min(len(train), len(validation), len(test)) == 0:
+        raise ValueError("Data berlabel terlalu sedikit untuk split train/validation/test kronologis.")
+    if any(part["target"].nunique() != 2 for part in (train, validation, test)):
+        raise ValueError("Setiap split kronologis harus memiliki label NORMAL dan SUSPICIOUS.")
     print(f"Train baris: {len(train):,} ({str(train['_tx_time'].min())} s/d {str(train['_tx_time'].max())})")
+    print(f"Validation baris: {len(validation):,} ({str(validation['_tx_time'].min())} s/d {str(validation['_tx_time'].max())})")
     print(f"Test baris:  {len(test):,} ({str(test['_tx_time'].min())} s/d {str(test['_tx_time'].max())})")
     print(f"Distribusi label train: NORMAL={int((train['target']==0).sum())}, SUSPICIOUS={int((train['target']==1).sum())}")
+    print(f"Distribusi label validation: NORMAL={int((validation['target']==0).sum())}, SUSPICIOUS={int((validation['target']==1).sum())}")
     print(f"Distribusi label test:  NORMAL={int((test['target']==0).sum())}, SUSPICIOUS={int((test['target']==1).sum())}")
 
     X_train, y_train = train[FEATURES], train["target"]
+    X_validation, y_validation = validation[FEATURES], validation["target"]
     X_test, y_test = test[FEATURES], test["target"]
 
     print("\nMelatih Pipeline Random Forest...")
@@ -93,13 +104,19 @@ def train_aml_model(max_rows: int | None = 100000):
     model.fit(X_train, y_train)
     print(f"Pelatihan selesai dalam {time.time() - t_fit:.2f} detik.")
 
+    validation_scores = model.predict_proba(X_validation)[:, 1]
+    threshold = select_f1_threshold(y_validation, validation_scores)
+    validation_predictions = (validation_scores >= threshold).astype(int)
+    validation_f1 = float(f1_score(y_validation, validation_predictions, zero_division=0))
+    model.decision_threshold_ = threshold
+
     prob_train = model.predict_proba(X_train)[:, 1]
-    pred_train = (prob_train >= 0.50).astype(int)
+    pred_train = (prob_train >= threshold).astype(int)
     auc_train = float(roc_auc_score(y_train, prob_train))
     f1_train = float(f1_score(y_train, pred_train, zero_division=0))
 
     prob_test = model.predict_proba(X_test)[:, 1]
-    pred_test = (prob_test >= 0.50).astype(int)
+    pred_test = (prob_test >= threshold).astype(int)
     auc_test = float(roc_auc_score(y_test, prob_test))
     pr_auc_test = float(average_precision_score(y_test, prob_test))
     f1_test = float(f1_score(y_test, pred_test, zero_division=0))
@@ -128,7 +145,11 @@ def train_aml_model(max_rows: int | None = 100000):
             "random_state": 42,
         },
         "feature_count": len(FEATURES),
-        "split_method": "Chronological 80% train / 20% test",
+        "split_method": "Chronological 70% train / 15% validation / 15% test",
+        "threshold_policy": "F1 maximization on validation split",
+        "decision_threshold": round(threshold, 6),
+        "validation_rows": len(validation),
+        "validation_f1_suspicious": round(validation_f1, 4),
         "train_rows": len(train),
         "test_rows": len(test),
         "train_roc_auc": round(auc_train, 4),
@@ -161,7 +182,7 @@ def train_aml_model(max_rows: int | None = 100000):
     report_md = f"""# Laporan Evaluasi Model AML (Random Forest)
 
 ## 1. Ringkasan Eksekutif
-Model AML (*Anti-Money Laundering*) menggunakan **Supervised Random Forest Classifier**. Evaluasi di bawah memakai pemisahan kronologis 80/20 pada data sintetis; hasilnya adalah benchmark, bukan bukti performa pada data produksi.
+Model AML (*Anti-Money Laundering*) menggunakan **Supervised Random Forest Classifier**. Evaluasi memakai pemisahan kronologis 70/15/15 pada benchmark berlabel; hasil sintetis bukan bukti performa pada transaksi fraud nyata atau data produksi.
 
 ## 2. Spesifikasi Model & Hyperparameter
 - **Algoritma:** `sklearn.ensemble.RandomForestClassifier`
@@ -171,7 +192,8 @@ Model AML (*Anti-Money Laundering*) menggunakan **Supervised Random Forest Class
 - **Min Samples Leaf:** 4
 - **Min Samples Split:** 10
 - **Class Weight:** `balanced`
-- **Pemisahan Data:** 80% Transaksi Awal (*Train*) / 20% Transaksi Akhir (*Test*)
+- **Pemisahan Data:** 70% awal (*Train*) / 15% berikutnya (*Validation*) / 15% terakhir (*Test*)
+- **Ambang keputusan:** {threshold:.4f}, dipilih dengan F1 pada validation (test tidak dipakai memilih ambang)
 
 ## 3. Train vs Test Gap
 | Metrik Evaluasi | Data Latih (Train) | Data Uji (Test) | Selisih (Gap) | Status Generalisasi |
@@ -186,7 +208,7 @@ Model AML (*Anti-Money Laundering*) menggunakan **Supervised Random Forest Class
 | **SUSPICIOUS** | **{report['SUSPICIOUS']['precision']:.4f}** | **{report['SUSPICIOUS']['recall']:.4f}** | **{report['SUSPICIOUS']['f1-score']:.4f}** | {int(report['SUSPICIOUS']['support']):,} |
 | **Akurasi Global** | - | - | **{report['accuracy']:.4f}** | {len(test):,} |
 
-False-positive rate pada baris aktual NORMAL adalah **{false_positive_rate:.4f}** (FP / seluruh NORMAL). Precision SUSPICIOUS yang rendah berarti banyak transaksi yang ditandai ternyata NORMAL; recall yang lebih tinggi tidak menghilangkan beban investigasi tersebut.
+F1 SUSPICIOUS pada validation adalah **{validation_f1:.4f}**. False-positive rate pada baris aktual NORMAL adalah **{false_positive_rate:.4f}** (FP / seluruh NORMAL). Evaluasi pada data produksi berlabel tetap diperlukan untuk mengukur beban investigasi dan kemampuan generalisasi.
 
 ## 5. Confusion Matrix (Held-out Test)
 | Aktual / Prediksi | Prediksi NORMAL | Prediksi SUSPICIOUS |

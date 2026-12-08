@@ -75,6 +75,21 @@ class FraudTrainingDataTests(unittest.TestCase):
         self.assertEqual(len(scores), len(rows))
         self.assertTrue(pd.Series(scores).between(0, 1).all())
 
+    def test_isolation_forest_predict_uses_its_trained_decision_threshold(self):
+        rows = [
+            {
+                feature: float(index) if feature in FRAUD_NUMERIC else f"CATEGORY-{index % 3}"
+                for feature in FRAUD_FEATURES
+            }
+            for index in range(40)
+        ]
+        model = FraudIsolationForest(n_estimators=10, random_state=7).fit(pd.DataFrame(rows))
+
+        model.decision_threshold_ = 0.0
+        self.assertTrue((model.predict(pd.DataFrame(rows)) == 1).all())
+        model.decision_threshold_ = 1.0
+        self.assertTrue((model.predict(pd.DataFrame(rows)) == 0).all())
+
     def test_loader_uses_synthetic_file_when_original_is_missing(self):
         synthetic_path = Path("database/dataset/fraud/FCIP_Fraud_Synthetic_Training.csv")
         with patch.object(training_data, "resolve_dataset_path", side_effect=[None, synthetic_path]):

@@ -26,6 +26,7 @@ from backend.fraud.processor import (
     validate_frame_relations,
 )
 from backend.fraud.detector import FraudDetector
+from backend.fraud.isolation_forest import FraudIsolationForest
 from backend.services.training_data import add_history_features
 
 
@@ -280,6 +281,7 @@ class FraudProcessorFeatureTests(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model = joblib.load(MODEL_PATH)
+        self.assertIsInstance(model, FraudIsolationForest)
         row = {
             feature: (0.0 if feature in FRAUD_FEATURES[:20] else "UNKNOWN")
             for feature in FRAUD_FEATURES

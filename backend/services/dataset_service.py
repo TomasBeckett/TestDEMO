@@ -192,6 +192,8 @@ def score_and_integrate_dataset(
     upload["log_amount_idr"] = np.log1p(upload["amount_idr"].clip(lower=0))
 
     already_has_features = all(f in upload.columns for f in FEATURES)
+    scoring_model = aml_model if aml_model is not None else model
+    decision_threshold = float(getattr(scoring_model, "decision_threshold_", 0.5))
     if aml_model is not None:
         # AML inference uses transaction-level fields and does not depend on
         # the optional reference tables used by the legacy FCIP model.
@@ -322,8 +324,9 @@ def score_and_integrate_dataset(
         "synthetic_pattern": pattern_val,
         "risk_score": probabilities,
         "risk_percent": np.round(probabilities * 100, 2),
+        "decision_threshold": decision_threshold,
         "risk_level": [compute_risk_level(s) for s in probabilities],
-        "prediction": np.where(probabilities >= 0.5, "SUSPICIOUS", "NORMAL"),
+        "prediction": np.where(probabilities >= decision_threshold, "SUSPICIOUS", "NORMAL"),
         "is_edge_case": source_label_val.str.upper().eq("EDGE_CASE"),
         "is_heldout_test_period": False,
         "is_uploaded": True,
